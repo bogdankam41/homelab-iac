@@ -1,0 +1,27 @@
+---
+# k3s rejects a host resolv.conf that lists a loopback, multicast or link-local
+# nameserver and silently falls back to 8.8.8.8 + 2001:4860:4860::8888. The
+# nodes get the router's fe80:: resolver via IPv6 RA next to AdGuard, so k3s
+# took the fallback: 8.8.8.8 times out from here and there is no global IPv6,
+# so CoreDNS failed about half of the external lookups (chart repos, Sigstore).
+# Pin kubelet to an explicit file instead. Changing it needs a k3s restart.
+- name: Write the kubelet resolv.conf
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible (roles/k3s_common) — kubelet / CoreDNS upstreams.
+      {% for ns in k3s_dns_servers %}
+      nameserver {{ ns }}
+      {% endfor %}
+    dest: /etc/rancher/k3s/resolv.conf
+    mode: '0644'
+  notify: Restart k3s
+
+# A drop-in, so the main config.yaml (and the installer signature) stay untouched.
+- name: Point k3s at it
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible (roles/k3s_common)
+      resolv-conf: /etc/rancher/k3s/resolv.conf
+    dest: /etc/rancher/k3s/config.yaml.d/10-resolv-conf.yaml
+    mode: '0644'
+  notify: Restart k3s

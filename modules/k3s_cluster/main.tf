@@ -193,6 +193,7 @@ resource "terraform_data" "install_k3s" {
     k3s_server_args       = var.k3s_server_args
     k3s_agent_args        = var.k3s_agent_args
     k3s_master_ip         = var.master.ip
+    k3s_dns_servers       = local.dns_servers
     kubeconfig_local_path = var.kubeconfig_local_path
 })}' \
         ${local.ansible_dir}/k3s.yml

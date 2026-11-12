@@ -1,0 +1,9 @@
+---
+# Server on the master, agent on the workers. Restarting k3s does not stop the
+# pods: containerd-shim keeps them running while kubelet comes back. On first
+# bootstrap the unit does not exist yet and the install picks the config up.
+- name: Restart k3s
+  ansible.builtin.systemd:
+    name: "{{ k3s_unit_name }}"
+    state: restarted
+  when: k3s_unit_file.stat.exists

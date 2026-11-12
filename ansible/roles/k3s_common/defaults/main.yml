@@ -2,3 +2,11 @@
 # Follow a channel unless an exact version is pinned from Terraform.
 k3s_channel: stable
 k3s_version: ""
+
+# Upstream resolvers for kubelet (and so for CoreDNS, which inherits the node's
+# resolv.conf through dnsPolicy: Default). Passed from Terraform (dns_servers).
+# Empty = leave k3s to pick one, see tasks/resolv.yml for why that is a trap.
+k3s_dns_servers: []
+
+# Which systemd unit runs k3s on this host (used by the restart handler).
+k3s_unit_name: "{{ 'k3s' if inventory_hostname in groups['k3s_master'] else 'k3s-agent' }}"

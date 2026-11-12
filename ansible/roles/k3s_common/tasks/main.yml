@@ -21,6 +21,30 @@
   delay: 5
   changed_when: false
 
+- name: Pin kubelet / CoreDNS upstream resolvers
+  when: k3s_dns_servers | length > 0
+  tags: [k3s_dns]
+  block:
+    - name: Ensure the k3s config directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - /etc/rancher/k3s
+        - /etc/rancher/k3s/config.yaml.d
+
+    - name: Check whether k3s is already installed
+      ansible.builtin.stat:
+        path: "/etc/systemd/system/{{ k3s_unit_name }}.service"
+      register: k3s_unit_file
+
+    - name: Configure the resolv.conf for kubelet
+      ansible.builtin.include_tasks:
+        file: resolv.yml
+        apply:
+          tags: [k3s_dns]
+
 - name: Install base packages
   ansible.builtin.apt:
     name:
