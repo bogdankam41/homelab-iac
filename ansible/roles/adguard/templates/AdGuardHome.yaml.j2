@@ -112,7 +112,10 @@ filters:
     name: HaGeZi's Ultimate Blocklist
     id: 1772969253
 whitelist_filters: []
-user_rules: []
+user_rules:
+  # Killing Floor 2 (Epic, v1150) freezes on the main menu once this host
+  # answers; with it unresolvable the game starts normally (2026-11-14).
+  - "||analytics.tripwireinteractive.com^"
 dhcp:
   enabled: false
   interface_name: ""
