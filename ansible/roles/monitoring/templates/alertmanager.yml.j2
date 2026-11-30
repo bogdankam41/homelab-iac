@@ -8,6 +8,15 @@ route:
   group_interval: 5m
   repeat_interval: 4h
   receiver: default
+{% if monitoring_dvr_recorders and alert_dvr_motion_cameras %}
+  routes:
+    # Camera motion is an event: every episode is its own message, sent at once,
+    # and its end is not news.
+    - matchers: ['alertname = CameraMotion']
+      receiver: motion
+      group_by: ['...']
+      group_wait: 0s
+{% endif %}
 
 # A critical alert silences the warning-level noise from the same host.
 inhibit_rules:
@@ -15,9 +24,10 @@ inhibit_rules:
     target_matchers: ['severity = warning']
     equal: ['instance']
 
+{% set telegram = alertmanager_telegram_bot_token | length > 0 and alertmanager_telegram_chat_id | string | length > 0 %}
 receivers:
   - name: default
-{% if alertmanager_telegram_bot_token | length > 0 and alertmanager_telegram_chat_id | string | length > 0 %}
+{% if telegram %}
     telegram_configs:
       - bot_token: '{{ alertmanager_telegram_bot_token }}'
         chat_id: {{ alertmanager_telegram_chat_id }}
@@ -33,4 +43,17 @@ receivers:
     # No delivery configured: alerts are still evaluated and visible in the
     # Alertmanager/Prometheus UI. Set alertmanager_telegram_* in terraform.tfvars
     # to have them pushed to Telegram.
+{% endif %}
+{% if monitoring_dvr_recorders and alert_dvr_motion_cameras %}
+  - name: motion
+{% if telegram %}
+    telegram_configs:
+      - bot_token: '{{ alertmanager_telegram_bot_token }}'
+        chat_id: {{ alertmanager_telegram_chat_id }}
+        parse_mode: HTML
+        send_resolved: false
+        message: |-{% raw %}
+          🚶 <b>{{ .CommonAnnotations.summary }}</b>
+          {{ .CommonAnnotations.description }}{% endraw %}
+{% endif %}
 {% endif %}

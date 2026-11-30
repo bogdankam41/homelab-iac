@@ -222,5 +222,30 @@ groups:
         annotations:{% raw %}
           summary: 'Short video archive on {{ $labels.name }}'
           description: 'The disk holds only {{ humanizeDuration $value }} of video.'{% endraw %}
+
+      # The alarm subscription that catches motion between scrapes (dvr_channel_motion, CameraMotion).
+      - alert: DvrAlarmFeedDown
+        expr: dvr_alarm_feed_up == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:{% raw %}
+          summary: 'No alarm events from {{ $labels.name }}'
+          description: 'The exporter cannot keep its alarm subscription to the recorder - short motion events are not seen.'{% endraw %}
+{% if alert_dvr_motion_cameras %}
+
+      # An event, not a fault: one series per motion episode (label `started`, by the
+      # recorder's clock), so every episode is its own alert and its own message.
+      # Firing while the motion lasts and 2 min after; Alertmanager does not send the resolve.
+      - alert: CameraMotion
+        # VideoMotion: the recorder's detector; *HumanDetect*: person detection in the camera.
+        expr: time() - dvr_channel_alarm_last_seen_timestamp_seconds{event=~"VideoMotion|.*HumanDetect.*", title=~"{{ alert_dvr_motion_cameras }}"} < 120
+        labels:
+          severity: info
+        annotations:{% raw %}
+          summary: '{{ if match "HumanDetect" $labels.event }}Person{{ else }}Motion{{ end }} on camera {{ $labels.title }}'
+          description: '{{ $labels.name }} detected {{ if match "HumanDetect" $labels.event }}a person{{ else }}motion{{ end }} at {{ $labels.started }}.'{% endraw %}
+{% endif %}
+
 {% endif %}
 {% endif %}

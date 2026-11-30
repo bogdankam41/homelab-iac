@@ -58,6 +58,15 @@
           },
           "expr": "up{job=\"dvr\", name=~\"$recorder\"}",
           "legendFormat": "{{name}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "dvr_alarm_feed_up{job=\"dvr\", name=~\"$recorder\"}",
+          "legendFormat": "{{name}}: тревоги"
         }
       ],
       "fieldConfig": {
@@ -106,7 +115,7 @@
         "textMode": "value_and_name",
         "orientation": "auto"
       },
-      "description": "Отвечает ли регистратор экспортеру по DVRIP (TCP 34567)."
+      "description": "Отвечает ли регистратор экспортеру по DVRIP (TCP 34567), и держится ли подписка на его тревоги (без неё короткие срабатывания детектора движения теряются)."
     },
     {
       "id": 2,
@@ -695,7 +704,7 @@
           "showLegend": false
         }
       },
-      "description": "Детектор движения регистратора, он включается для каждого канала отдельно в настройках тревог регистратора (Motion Detect); у канала с выключенным детектором здесь всегда «тихо». Снимается раз в 30 с, поэтому короткие срабатывания между опросами сюда не попадают — полная история в архиве регистратора."
+      "description": "Детектор движения регистратора, он включается для каждого канала отдельно в настройках тревог регистратора (Motion Detect); у канала с выключенным детектором здесь всегда «тихо». Экспортер подписан на тревоги регистратора, поэтому срабатывание, начавшееся и закончившееся между опросами (раз в 30 с), тоже попадает сюда."
     },
     {
       "id": 11,
@@ -748,6 +757,71 @@
         }
       },
       "description": "Растёт на сутки в сутки, пока диск не заполнится; потом стоит на месте. Падение — диск заменён/отформатирован, или регистратор пишет больше, чем раньше."
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Срабатывания детектора движения",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      },
+      "interval": "1h",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum by (title) (increase(dvr_channel_alarm_starts_total{job=\"dvr\", name=~\"$recorder\", event=~\"VideoMotion|.*HumanDetect.*\"}[$__interval]))",
+          "legendFormat": "{{title}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Сколько раз за час сработал детектор движения по каждой камере (старты тревог VideoMotion — детектор регистратора — и appEventHumanDetectAlarm — детекция человека в камере, из подписки). Счётчик обнуляется при перезапуске экспортера, increase это учитывает."
     }
   ]
 }

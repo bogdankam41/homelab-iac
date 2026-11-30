@@ -369,7 +369,7 @@ ansible-playbook -i '192.168.1.1,' -u root \
 
 ### 🔔 Алерты
 
-Встроенные правила: `InstanceDown` (цель не отвечает 5 мин), `HighCpuUsage`, `HighMemoryUsage`, `HypervisorMemoryFull`, `HypervisorMemoryPressure`, `LowDiskSpace`, `HighTemperature` (см. [🌡️ Температура](#️-температура)), а при заданных `monitoring_pve_nodes` — `GuestDown` и `PveStorageFull` (см. [🖥️ Proxmox и гости](#️-proxmox-и-гости)), при заданных коммутаторах — `SwitchPortFlapping`, `SwitchPortErrors`, `SwitchHighCpu`, `SwitchHighTemperature` (см. [🔌 Коммутаторы](#-коммутаторы)), при заданных регистраторах — `CameraOffline`, `CameraNotRecording`, `DvrRecordingStalled`, `DvrDiskProblem`, `DvrArchiveShort` (см. [📹 Видеорегистратор](#-видеорегистратор)). Пороги правятся из tfvars:
+Встроенные правила: `InstanceDown` (цель не отвечает 5 мин), `HighCpuUsage`, `HighMemoryUsage`, `HypervisorMemoryFull`, `HypervisorMemoryPressure`, `LowDiskSpace`, `HighTemperature` (см. [🌡️ Температура](#️-температура)), а при заданных `monitoring_pve_nodes` — `GuestDown` и `PveStorageFull` (см. [🖥️ Proxmox и гости](#️-proxmox-и-гости)), при заданных коммутаторах — `SwitchPortFlapping`, `SwitchPortErrors`, `SwitchHighCpu`, `SwitchHighTemperature` (см. [🔌 Коммутаторы](#-коммутаторы)), при заданных регистраторах — `CameraOffline`, `CameraNotRecording`, `DvrRecordingStalled`, `DvrDiskProblem`, `DvrArchiveShort`, `DvrAlarmFeedDown`, `CameraMotion` (см. [📹 Видеорегистратор](#-видеорегистратор)). Пороги правятся из tfvars:
 
 ```hcl
 alert_thresholds = {
@@ -485,14 +485,28 @@ monitoring_dvr_recorders = [
 | --- | --- | --- |
 | `dvr_channel_connected`, `dvr_channel_video_loss` | `NetWork.ChnStatus`, `WorkState` | регистратор получает поток с камеры; пустые каналы (`NoConfig`) не экспортируются |
 | `dvr_channel_recording`, `dvr_channel_bitrate_bits` | `WorkState` | канал пишется сейчас; битрейт потока |
-| `dvr_channel_motion`, `dvr_channel_video_blind` | `WorkState` | детектор движения и закрытия объектива (снимок раз в 30 с) |
+| `dvr_channel_motion` | `WorkState` + подписка на тревоги | движение (`VideoMotion` или детекция человека камерой `appEventHumanDetectAlarm`) сейчас или с прошлого скрейпа |
+| `dvr_channel_video_blind` | `WorkState` | детектор закрытия объектива (снимок раз в 30 с) |
+| `dvr_channel_alarm_starts_total{event}` | подписка на тревоги | сколько раз тревога (`VideoMotion`, …) началась с запуска экспортера |
+| `dvr_channel_alarm_last_seen_timestamp_seconds{event,started}` | подписка на тревоги | последний эпизод тревоги: `started` — его начало по часам регистратора, значение — когда тревога была активна в последний раз |
+| `dvr_alarm_feed_up` | подписка на тревоги | подписка подключена |
 | `dvr_disk_size_bytes`, `dvr_disk_free_bytes`, `dvr_disk_status`, `dvr_disks` | `StorageInfo` | разделы дисков; свободно 0 — норма, перезапись включена |
 | `dvr_last_record_age_seconds` | `StorageInfo` + часы регистратора | сколько прошло с конца самого свежего видео |
 | `dvr_archive_depth_seconds` | `StorageInfo` | от самой старой записи до самой новой |
 
 Метка камеры `title` — название канала из самого регистратора, `channel` — его номер. Времена записей регистратор отдаёт по своим локальным часам, поэтому возраст последней записи считается тоже по ним (`OPTimeQuery`): часовой пояс не важен.
 
-Алерты: `CameraOffline` (нет потока 5 мин), `CameraNotRecording` (камера в сети, но канал не пишется 10 мин), `DvrRecordingStalled` (свежее видео старше `alert_dvr_record_age`, 600 с, — регистратор молча перестал писать), `DvrDiskProblem` (раздел не в норме или диска нет), `DvrArchiveShort` (архив короче `alert_dvr_archive_days`, 7 дней; после замены диска неделю это ожидаемо). Недоступный регистратор — общий `InstanceDown`.
+**Движение.** `WorkState` показывает тревогу, только пока она активна, а движение у двери длится несколько секунд — скрейп раз в 30 с почти всегда попадает мимо (за неделю до подписки `dvr_channel_motion` ни разу не был 1 при 17 записях `[M]` в архиве). Поэтому экспортер держит вторую сессию, подписанную на тревоги (DVRIP 1500 → регистратор присылает 1504 `AlarmInfo` на каждый старт и стоп, так уведомления получает XMeye), и запоминает срабатывания между скрейпами. Старт меньше чем через 60 с после стопа продолжает текущий эпизод, а не открывает новый. Камера Door сообщает не `VideoMotion`, а свою детекцию человека — `appEventHumanDetectAlarm` (Start/Stop через ~2 с); движением считаются оба события.
+
+Алерт `CameraMotion` — для камер из `alert_dvr_motion_cameras` (регулярка по `title`, по умолчанию пусто — алерта нет). Это событие, а не авария: каждый эпизод — отдельное сообщение в Telegram (свой route в Alertmanager: `group_wait: 0s`, без `RESOLVED`), с временем начала по часам регистратора. Задержка — до ~45 с (скрейп 30 с + вычисление правил 15 с):
+
+```hcl
+alert_thresholds = {
+  alert_dvr_motion_cameras = "Door"
+}
+```
+
+Алерты: `CameraOffline` (нет потока 5 мин), `CameraNotRecording` (камера в сети, но канал не пишется 10 мин), `DvrRecordingStalled` (свежее видео старше `alert_dvr_record_age`, 600 с, — регистратор молча перестал писать), `DvrDiskProblem` (раздел не в норме или диска нет), `DvrArchiveShort` (архив короче `alert_dvr_archive_days`, 7 дней; после замены диска неделю это ожидаемо), `DvrAlarmFeedDown` (подписка на тревоги не держится 10 мин). Недоступный регистратор — общий `InstanceDown`.
 
 Пароль хранится только в `terraform.tfvars`. Прошивки XiongMai известны уязвимостями, в том числе в самом DVRIP, — регистратор и камеры не пробрасывать наружу (проверить UPnP на роутере), смотреть их только из LAN.
 

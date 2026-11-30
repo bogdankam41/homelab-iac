@@ -133,6 +133,9 @@ alert_switch_temp_threshold: 70
 # recording has stopped; an archive shorter than this many days is too short.
 alert_dvr_record_age: 600
 alert_dvr_archive_days: 7
+# Cameras (channel titles, a regex) whose motion is sent as a CameraMotion alert,
+# one message per motion episode. Empty = no motion alerts.
+alert_dvr_motion_cameras: ""
 
 # --- Grafana ------------------------------------------------------------
 grafana_listen_port: 3000
