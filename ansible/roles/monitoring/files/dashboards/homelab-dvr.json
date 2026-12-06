@@ -822,6 +822,128 @@
         }
       },
       "description": "Сколько раз за час сработал детектор движения по каждой камере (старты тревог VideoMotion — детектор регистратора — и appEventHumanDetectAlarm — детекция человека в камере, из подписки). Счётчик обнуляется при перезапуске экспортера, increase это учитывает."
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Разрывы записи за час",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "dvr_channel_record_breaks{job=\"dvr\", name=~\"$recorder\"}",
+          "legendFormat": "{{title}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "min": 0,
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 4
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "max",
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Внеплановые разрывы архива канала за последний час: файл закончился не на целой минуте или до следующего файла дыра. Значит, поток с камеры обрывался и переподключался (типично для Wi-Fi), регистратор перезагружался или переводил часы. 1–2 в сутки — ежедневная автоперезагрузка и синхронизация времени; больше 3 за час — алерт CameraStreamUnstable."
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Регистратор не ответил вовремя",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum by (session) (increase(dvr_request_timeouts_total{job=\"dvr\", name=~\"$recorder\"}[$__rate_interval]))",
+          "legendFormat": "{{session}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "min": 0,
+          "unit": "none",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "max",
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Запросы DVRIP, на которые регистратор не ответил вовремя, по сессиям экспортера: scrape — статус каждые 30 с, storage — диск и архив раз в 2 мин, alarms — подписка на тревоги. Пинг и веб-интерфейс при этом работают: зависает сам сервис DVRIP, обычно пока камера переподключается. 3 и больше за 15 мин — алерт DvrUnresponsive."
     }
   ]
 }

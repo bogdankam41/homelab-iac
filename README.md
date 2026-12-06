@@ -369,7 +369,7 @@ ansible-playbook -i '192.168.1.1,' -u root \
 
 ### 🔔 Алерты
 
-Встроенные правила: `InstanceDown` (цель не отвечает 5 мин), `HighCpuUsage`, `HighMemoryUsage`, `HypervisorMemoryFull`, `HypervisorMemoryPressure`, `LowDiskSpace`, `HighTemperature` (см. [🌡️ Температура](#️-температура)), а при заданных `monitoring_pve_nodes` — `GuestDown` и `PveStorageFull` (см. [🖥️ Proxmox и гости](#️-proxmox-и-гости)), при заданных коммутаторах — `SwitchPortFlapping`, `SwitchPortErrors`, `SwitchHighCpu`, `SwitchHighTemperature` (см. [🔌 Коммутаторы](#-коммутаторы)), при заданных регистраторах — `CameraOffline`, `CameraNotRecording`, `DvrRecordingStalled`, `DvrDiskProblem`, `DvrArchiveShort`, `DvrAlarmFeedDown`, `CameraMotion` (см. [📹 Видеорегистратор](#-видеорегистратор)). Пороги правятся из tfvars:
+Встроенные правила: `InstanceDown` (цель не отвечает 5 мин), `HighCpuUsage`, `HighMemoryUsage`, `HypervisorMemoryFull`, `HypervisorMemoryPressure`, `LowDiskSpace`, `HighTemperature` (см. [🌡️ Температура](#️-температура)), а при заданных `monitoring_pve_nodes` — `GuestDown` и `PveStorageFull` (см. [🖥️ Proxmox и гости](#️-proxmox-и-гости)), при заданных коммутаторах — `SwitchPortFlapping`, `SwitchPortErrors`, `SwitchHighCpu`, `SwitchHighTemperature` (см. [🔌 Коммутаторы](#-коммутаторы)), при заданных регистраторах — `CameraOffline`, `CameraNotRecording`, `CameraStreamUnstable`, `DvrUnresponsive`, `DvrRecordingStalled`, `DvrDiskProblem`, `DvrArchiveShort`, `DvrAlarmFeedDown`, `CameraMotion` (см. [📹 Видеорегистратор](#-видеорегистратор)). Пороги правятся из tfvars:
 
 ```hcl
 alert_thresholds = {
@@ -490,9 +490,12 @@ monitoring_dvr_recorders = [
 | `dvr_channel_alarm_starts_total{event}` | подписка на тревоги | сколько раз тревога (`VideoMotion`, …) началась с запуска экспортера |
 | `dvr_channel_alarm_last_seen_timestamp_seconds{event,started}` | подписка на тревоги | последний эпизод тревоги: `started` — его начало по часам регистратора, значение — когда тревога была активна в последний раз |
 | `dvr_alarm_feed_up` | подписка на тревоги | подписка подключена |
-| `dvr_disk_size_bytes`, `dvr_disk_free_bytes`, `dvr_disk_status`, `dvr_disks` | `StorageInfo` | разделы дисков; свободно 0 — норма, перезапись включена |
-| `dvr_last_record_age_seconds` | `StorageInfo` + часы регистратора | сколько прошло с конца самого свежего видео |
-| `dvr_archive_depth_seconds` | `StorageInfo` | от самой старой записи до самой новой |
+| `dvr_disk_size_bytes`, `dvr_disk_free_bytes`, `dvr_disk_status`, `dvr_disks` | `StorageInfo` (фоновый опрос) | разделы дисков; свободно 0 — норма, перезапись включена |
+| `dvr_last_record_age_seconds` | `StorageInfo` + часы регистратора (фоновый опрос) | сколько прошло с конца самого свежего видео — на момент последнего удачного опроса |
+| `dvr_archive_depth_seconds` | `StorageInfo` (фоновый опрос) | от самой старой записи до самой новой |
+| `dvr_channel_record_breaks`, `dvr_channel_record_gap_seconds` | `OPFileQuery` (фоновый опрос) | внеплановые разрывы записи канала за последний час и сколько секунд за час нет файлов |
+| `dvr_storage_poll_timestamp_seconds` | фоновый опрос | когда опрос диска и архива последний раз удался |
+| `dvr_request_timeouts_total{session}` | экспортер | запросы, на которые регистратор не ответил вовремя: `scrape`, `storage`, `alarms` |
 
 Метка камеры `title` — название канала из самого регистратора, `channel` — его номер. Времена записей регистратор отдаёт по своим локальным часам, поэтому возраст последней записи считается тоже по ним (`OPTimeQuery`): часовой пояс не важен.
 
@@ -506,7 +509,13 @@ alert_thresholds = {
 }
 ```
 
-Алерты: `CameraOffline` (нет потока 5 мин), `CameraNotRecording` (камера в сети, но канал не пишется 10 мин), `DvrRecordingStalled` (свежее видео старше `alert_dvr_record_age`, 600 с, — регистратор молча перестал писать), `DvrDiskProblem` (раздел не в норме или диска нет), `DvrArchiveShort` (архив короче `alert_dvr_archive_days`, 7 дней; после замены диска неделю это ожидаемо), `DvrAlarmFeedDown` (подписка на тревоги не держится 10 мин). Недоступный регистратор — общий `InstanceDown`.
+**Медленные запросы — в фоне.** `StorageInfo` и список файлов архива заставляют регистратор лезть на диск. Пока поток с камеры рвётся и переподключается, он отвечает на них десятки секунд или не отвечает совсем (`StorageInfo` — от 24 до 90+ с), хотя статус каналов отдаёт за миллисекунды. Поэтому их опрашивает третья сессия раз в 2 мин (`--storage-interval`, таймаут 60 с), а скрейп берёт последний результат и спрашивает только статус: `SystemInfo`, `WorkState`, `NetWork.ChnStatus`, `ChannelTitle`. На весь скрейп отведено 8 с, включая ожидание сессии, которую держит предыдущий зависший запрос: экспортер отвечает раньше, чем Prometheus бросает скрейп (10 с). Таймаут не повторяется сразу новым логином: регистратор не пропал, а завис, и каждый лишний логин — ещё одна сессия, которую он закроет, когда отвиснет (за вечер с инцидентом их набралось 760). Подписка на тревоги после неудач переподключается с растущей паузой: 5 → 10 → … → 60 с.
+
+**Разрывы записи.** Непрерывную запись регистратор режет на файлы фиксированной длины (`PacketLength`, у Door — 5 мин, у North — час), ровно на целых минутах, и каждый следующий файл начинается там, где кончился предыдущий. Файл, закончившийся не на целой минуте (±2 с), или дыра перед следующим файлом — это разрыв: поток с камеры оборвался и переподключился, регистратор перезагрузился (автообслуживание каждый день в ~05:03) или перевёл часы. `dvr_channel_record_breaks` — сколько таких разрывов было за последний час по часам регистратора. В обычный день — 0, в редкий час 1–2. 2 декабря 2026 у Door (камера на Wi-Fi 2.4 ГГц) с 18:35 было 7–9 разрывов в час, и каждый подвешивал DVRIP у всего регистратора на десятки секунд. За один запрос регистратор отдаёт не больше 64 файлов: если их больше, самые свежие не попадут в ответ и счётчик покажет меньше реального, но всё равно намного выше порога.
+
+Алерты: `CameraOffline` (нет потока 5 мин), `CameraNotRecording` (камера в сети, но канал не пишется 10 мин), `CameraStreamUnstable` (больше `alert_dvr_record_breaks`, 3, разрывов записи за час во всех скрейпах за 10 мин — `min_over_time`, а не `for`: неудачные скрейпы во время тех же разрывов сбрасывали бы `for`; поток с камеры рвётся слишком коротко для `CameraOffline`; в описании — сколько видео потеряно; камеры из `alert_dvr_unstable_ignore`, регулярка по `title`, в него не попадают), `DvrUnresponsive` (`alert_dvr_timeouts`, 3, и больше запросов без ответа за 15 мин: регистратор зависает, хотя пинг и веб-интерфейс работают), `DvrRecordingStalled` (свежее видео старше `alert_dvr_record_age`, 600 с, — регистратор молча перестал писать), `DvrDiskProblem` (раздел не в норме или диска нет), `DvrArchiveShort` (архив короче `alert_dvr_archive_days`, 7 дней; после замены диска неделю это ожидаемо), `DvrAlarmFeedDown` (подписка на тревоги не держится 10 мин). Недоступный регистратор — общий `InstanceDown`. Одиночный пропуск скрейпа около 05:03 — ежедневная автоперезагрузка регистратора.
+
+Если фоновый опрос диска застрял, метрики диска остаются от последнего удачного опроса (видно по `dvr_storage_poll_timestamp_seconds`), а `DvrRecordingStalled` не срабатывает ложно: застревание видно по таймаутам сессии `storage` в `DvrUnresponsive`.
 
 Пароль хранится только в `terraform.tfvars`. Прошивки XiongMai известны уязвимостями, в том числе в самом DVRIP, — регистратор и камеры не пробрасывать наружу (проверить UPnP на роутере), смотреть их только из LAN.
 

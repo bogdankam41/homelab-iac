@@ -157,4 +157,5 @@ telegram_chat_id   = ""
 #   alert_disk_threshold = "90"
 #   alert_cpu_for        = "15m"
 #   alert_dvr_motion_cameras = "Door"  # Telegram message on motion (regex on camera title)
+#   alert_dvr_unstable_ignore = "Door" # no CameraStreamUnstable for these cameras (regex on title)
 # }

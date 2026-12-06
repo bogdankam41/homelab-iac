@@ -133,6 +133,14 @@ alert_switch_temp_threshold: 70
 # recording has stopped; an archive shorter than this many days is too short.
 alert_dvr_record_age: 600
 alert_dvr_archive_days: 7
+# More than this many unplanned breaks in a channel's recording per hour means its
+# stream keeps reconnecting (the daily auto-reboot or a clock sync gives 1-2).
+alert_dvr_record_breaks: 3
+# Cameras (channel titles, a regex) left out of CameraStreamUnstable, e.g. a Wi-Fi
+# camera whose reconnects are known and accepted. Empty = all cameras.
+alert_dvr_unstable_ignore: ""
+# This many requests left unanswered within 15 min means the recorder stalls.
+alert_dvr_timeouts: 3
 # Cameras (channel titles, a regex) whose motion is sent as a CameraMotion alert,
 # one message per motion episode. Empty = no motion alerts.
 alert_dvr_motion_cameras: ""
