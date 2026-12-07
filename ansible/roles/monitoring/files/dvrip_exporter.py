@@ -513,7 +513,7 @@ def collect(recorder, feed, poller):
     m.add("dvr_disks", "gauge", "Partitions with non-zero capacity (0 = no usable disk).", disks)
 
     # Both sides come from the recorder's own clock, so its time zone does not matter.
-    # As of the last successful poll: a poll that stalls is DvrUnresponsive, not a stopped recording.
+    # As of the last successful poll: a stalled poll shows as storage timeouts, not as a stopped recording.
     if ends:
         m.add("dvr_last_record_age_seconds", "gauge", "Time since the newest recorded video, by the recorder's clock.",
               # The open file's end can run a second ahead of OPTimeQuery's clock.

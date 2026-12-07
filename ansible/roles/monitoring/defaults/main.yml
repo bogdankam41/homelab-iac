@@ -139,8 +139,6 @@ alert_dvr_record_breaks: 3
 # Cameras (channel titles, a regex) left out of CameraStreamUnstable, e.g. a Wi-Fi
 # camera whose reconnects are known and accepted. Empty = all cameras.
 alert_dvr_unstable_ignore: ""
-# This many requests left unanswered within 15 min means the recorder stalls.
-alert_dvr_timeouts: 3
 # Cameras (channel titles, a regex) whose motion is sent as a CameraMotion alert,
 # one message per motion episode. Empty = no motion alerts.
 alert_dvr_motion_cameras: ""

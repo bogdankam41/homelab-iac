@@ -245,19 +245,7 @@ groups:
           threshold: "{{ alert_dvr_record_breaks }}"
         annotations:{% raw %}
           summary: 'Camera {{ $labels.title }} keeps reconnecting on {{ $labels.name }}'
-          description: '{{ $value }} breaks in the recording of channel {{ $labels.channel }} over the last hour{{ with printf "dvr_channel_record_gap_seconds{instance=%q,channel=%q}" $labels.instance $labels.channel | query }}, {{ . | first | value | humanizeDuration }} of video missing{{ end }} - check the camera link (Wi-Fi signal, cable). Each reconnect also stalls the recorder (DvrUnresponsive).'{% endraw %}
-
-      # The recorder stops answering DVRIP for tens of seconds, while ping and the web UI
-      # are fine. Seen when a camera stream keeps reconnecting (CameraStreamUnstable).
-      # Long stalls also fail the scrape (InstanceDown).
-      - alert: DvrUnresponsive
-        expr: sum by (instance, name) (increase(dvr_request_timeouts_total[15m])) >= {{ alert_dvr_timeouts }}
-        labels:
-          severity: warning
-          threshold: "{{ alert_dvr_timeouts }}"
-        annotations:{% raw %}
-          summary: '{{ $labels.name }} stalls'
-          description: '{{ $value | printf "%.0f" }} requests over 15 min got no reply in time. Usually a camera stream reconnecting (see CameraStreamUnstable); if not, a failing disk.'{% endraw %}
+          description: '{{ $value }} breaks in the recording of channel {{ $labels.channel }} over the last hour{{ with printf "dvr_channel_record_gap_seconds{instance=%q,channel=%q}" $labels.instance $labels.channel | query }}, {{ . | first | value | humanizeDuration }} of video missing{{ end }} - check the camera link (Wi-Fi signal, cable).'{% endraw %}
 {% if alert_dvr_motion_cameras %}
 
       # An event, not a fault: one series per motion episode (label `started`, by the
