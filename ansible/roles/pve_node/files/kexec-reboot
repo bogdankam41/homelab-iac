@@ -1,0 +1,31 @@
+#!/bin/sh
+# Managed by Ansible (role pve_node) - do not edit by hand.
+#
+# Reboot into the newest installed PVE kernel through kexec, skipping the
+# firmware. The nodes are laptops kept with the lid closed, and pve-2's BIOS
+# (XPS 13 9365) does not get through POST with the lid shut, so a plain
+# reboot leaves the node off until someone opens the lid.
+# `systemctl kexec` alone refuses here: it looks for systemd-boot entries,
+# and these nodes boot through GRUB. A kernel loaded beforehand is used instead.
+#
+# Usage: kexec-reboot [kernel-version]   (default: newest /boot/vmlinuz-*-pve)
+set -eu
+
+if [ $# -gt 0 ]; then
+    version=$1
+else
+    # Kernel file names are plain; ls -v gives the version sort we need.
+    # shellcheck disable=SC2012
+    kernel=$(ls -1v /boot/vmlinuz-*-pve | tail -n 1)
+    version=${kernel#/boot/vmlinuz-}
+fi
+kernel=/boot/vmlinuz-$version
+initrd=/boot/initrd.img-$version
+
+for f in "$kernel" "$initrd"; do
+    [ -f "$f" ] || { echo "kexec-reboot: $f not found" >&2; exit 1; }
+done
+
+echo "kexec-reboot: $(uname -r) -> $version"
+kexec -s -l "$kernel" --initrd="$initrd" --reuse-cmdline
+exec systemctl kexec

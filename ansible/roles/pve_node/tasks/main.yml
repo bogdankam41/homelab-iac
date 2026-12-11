@@ -20,3 +20,18 @@
     name: "{{ item }}"
     masked: true
   loop: "{{ pve_node_sleep_targets }}"
+
+# A plain reboot goes through the firmware, which on pve-2 stops in POST
+# while the lid is closed; kexec-reboot skips it (see files/kexec-reboot).
+- name: Install kexec-tools
+  when: pve_node_kexec_reboot
+  ansible.builtin.apt:
+    name: kexec-tools
+    state: present
+
+- name: Install the kexec-reboot script
+  when: pve_node_kexec_reboot
+  ansible.builtin.copy:
+    src: kexec-reboot
+    dest: /usr/local/sbin/kexec-reboot
+    mode: '0755'

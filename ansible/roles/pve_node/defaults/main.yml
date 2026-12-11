@@ -13,3 +13,6 @@ pve_node_sleep_targets:
   - hibernate.target
   - hybrid-sleep.target
   - suspend-then-hibernate.target
+# Install /usr/local/sbin/kexec-reboot: reboot into the newest kernel without
+# going through the firmware, so the node comes back with the lid closed.
+pve_node_kexec_reboot: true

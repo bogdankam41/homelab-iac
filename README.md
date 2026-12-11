@@ -208,6 +208,7 @@ ansible-galaxy collection install -r ansible/requirements.yml && ansible-lint
 
 - drop-in `/etc/systemd/logind.conf.d/lid.conf` — `HandleLidSwitch`, `HandleLidSwitchExternalPower` и `HandleLidSwitchDocked` = `ignore` (`pve_node_lid_action`). Сам `logind.conf` не трогается, так что обновления пакетов его не перетрут; logind перечитывает конфиг по SIGHUP, сессии не рвутся;
 - маскирует `sleep`/`suspend`/`hibernate`/`hybrid-sleep`/`suspend-then-hibernate.target` (`pve_node_mask_sleep`), чтобы ноду не усыпило уже ничто.
+- ставит `kexec-tools` и `/usr/local/sbin/kexec-reboot` (`pve_node_kexec_reboot`). BIOS `pve-2` с закрытой крышкой не проходит POST, и после обычного `reboot` нода остаётся выключенной, пока крышку не откроют; настройки на этот случай в BIOS нет. `kexec-reboot` грузит самое новое `/boot/vmlinuz-*-pve` (или версию из аргумента) с текущим cmdline и делает `systemctl kexec`, минуя прошивку. Просто `systemctl kexec` не работает: он ищет записи systemd-boot, а ноды грузятся через GRUB. Перезагрузку из веб-интерфейса Proxmox и пропадание питания это не покрывает — там по-прежнему нужна открытая крышка.
 
 ```bash
 ansible-playbook -i '192.168.1.10,' -u root \
